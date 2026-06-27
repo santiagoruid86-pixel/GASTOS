@@ -1,0 +1,1697 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#050505">
+<meta name="description" content="ExpenseGame - Control financiero futurista">
+<title>💠 EXPENSEGAME — LEVEL UP YOUR MONEY</title>
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+/* ============================================================
+   RESET & BASE
+============================================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #050505;
+  --panel: #0d0d1a;
+  --panel2: #111122;
+  --cyan: #00f5ff;
+  --purple: #b700ff;
+  --green: #00ff88;
+  --pink: #ff006e;
+  --orange: #ff6600;
+  --blue: #0066ff;
+  --text: #e0e8ff;
+  --text-dim: #7080a0;
+  --border: rgba(0,245,255,0.25);
+  --glow-cyan: 0 0 10px #00f5ff, 0 0 30px rgba(0,245,255,0.3);
+  --glow-purple: 0 0 10px #b700ff, 0 0 30px rgba(183,0,255,0.3);
+  --glow-green: 0 0 10px #00ff88, 0 0 30px rgba(0,255,136,0.3);
+  --glow-pink: 0 0 10px #ff006e, 0 0 30px rgba(255,0,110,0.3);
+  --font-hud: 'Orbitron', monospace;
+  --font-body: 'Exo 2', sans-serif;
+  --sidebar-w: 220px;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+  cursor: none;
+}
+
+/* ============================================================
+   CUSTOM CURSOR
+============================================================ */
+#cursor {
+  position: fixed; width: 20px; height: 20px;
+  border: 2px solid var(--cyan); border-radius: 50%;
+  pointer-events: none; z-index: 99999;
+  transform: translate(-50%,-50%);
+  transition: width .15s, height .15s, border-color .15s;
+  box-shadow: var(--glow-cyan);
+}
+#cursor-dot {
+  position: fixed; width: 5px; height: 5px;
+  background: var(--cyan); border-radius: 50%;
+  pointer-events: none; z-index: 99999;
+  transform: translate(-50%,-50%);
+  box-shadow: var(--glow-cyan);
+}
+body:has(button:hover) #cursor { width: 32px; height: 32px; border-color: var(--green); box-shadow: var(--glow-green); }
+
+/* ============================================================
+   CANVAS BACKGROUND
+============================================================ */
+#bgCanvas {
+  position: fixed; top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 0; pointer-events: none;
+}
+
+/* ============================================================
+   SCAN OVERLAY (page load)
+============================================================ */
+#scanOverlay {
+  position: fixed; inset: 0; z-index: 9998;
+  background: #050505;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 24px;
+  transition: opacity .5s;
+}
+#scanOverlay.hidden { opacity: 0; pointer-events: none; }
+.scan-logo {
+  font-family: var(--font-hud);
+  font-size: clamp(1.5rem, 5vw, 3rem);
+  color: var(--cyan);
+  text-shadow: var(--glow-cyan);
+  letter-spacing: 8px;
+  animation: pulse 1.5s infinite;
+}
+.scan-bar-wrap {
+  width: min(380px, 80vw);
+  height: 4px;
+  background: rgba(0,245,255,0.15);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.scan-bar {
+  height: 100%; background: var(--cyan);
+  box-shadow: var(--glow-cyan);
+  width: 0%;
+  animation: scanLoad 2s ease forwards;
+}
+.scan-text {
+  font-family: var(--font-hud);
+  font-size: .65rem;
+  color: var(--text-dim);
+  letter-spacing: 3px;
+}
+@keyframes scanLoad { to { width: 100%; } }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .5; } }
+
+/* ============================================================
+   LAYOUT
+============================================================ */
+#app {
+  display: flex; min-height: 100vh;
+  position: relative; z-index: 1;
+}
+
+/* ============================================================
+   SIDEBAR
+============================================================ */
+#sidebar {
+  width: var(--sidebar-w);
+  background: rgba(10,10,25,0.85);
+  backdrop-filter: blur(20px);
+  border-right: 1px solid var(--border);
+  position: fixed; top: 0; left: 0; height: 100vh;
+  display: flex; flex-direction: column;
+  z-index: 100;
+  box-shadow: 4px 0 30px rgba(0,245,255,0.07);
+}
+.sidebar-logo {
+  padding: 24px 16px 20px;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+}
+.sidebar-logo h1 {
+  font-family: var(--font-hud);
+  font-size: .75rem;
+  color: var(--cyan);
+  letter-spacing: 4px;
+  text-shadow: var(--glow-cyan);
+}
+.sidebar-logo p {
+  font-size: .55rem;
+  color: var(--text-dim);
+  letter-spacing: 2px;
+  margin-top: 4px;
+}
+.sidebar-nav { flex: 1; padding: 16px 0; overflow-y: auto; }
+.nav-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 20px;
+  cursor: pointer;
+  font-family: var(--font-hud); font-size: .65rem;
+  letter-spacing: 2px; color: var(--text-dim);
+  border-left: 3px solid transparent;
+  transition: all .2s;
+  position: relative;
+}
+.nav-item:hover, .nav-item.active {
+  color: var(--cyan);
+  border-left-color: var(--cyan);
+  background: rgba(0,245,255,0.06);
+  text-shadow: var(--glow-cyan);
+}
+.nav-item .nav-icon { font-size: 1.1rem; flex-shrink: 0; }
+.sidebar-bottom {
+  padding: 16px;
+  border-top: 1px solid var(--border);
+}
+.xp-label {
+  font-family: var(--font-hud); font-size: .55rem;
+  color: var(--text-dim); letter-spacing: 2px; margin-bottom: 6px;
+}
+.xp-bar { height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
+.xp-fill {
+  height: 100%; width: 68%;
+  background: linear-gradient(90deg, var(--purple), var(--cyan));
+  box-shadow: var(--glow-cyan);
+  border-radius: 3px;
+  animation: xpPulse 3s infinite;
+}
+@keyframes xpPulse { 0%,100% { opacity: 1; } 50% { opacity: .7; } }
+.xp-text {
+  font-family: var(--font-hud); font-size: .55rem;
+  color: var(--cyan); text-align: right; margin-top: 4px;
+}
+
+/* ============================================================
+   MAIN CONTENT
+============================================================ */
+#main {
+  margin-left: var(--sidebar-w);
+  flex: 1;
+  padding: 24px;
+  display: flex; flex-direction: column; gap: 24px;
+  min-height: 100vh;
+}
+
+/* ============================================================
+   TOP BAR
+============================================================ */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+}
+.topbar-title {
+  font-family: var(--font-hud);
+  font-size: clamp(.8rem, 2vw, 1.1rem);
+  color: var(--cyan);
+  text-shadow: var(--glow-cyan);
+  letter-spacing: 4px;
+}
+.topbar-time {
+  font-family: var(--font-hud); font-size: .7rem;
+  color: var(--text-dim); letter-spacing: 2px;
+}
+
+/* ============================================================
+   SECTION VISIBILITY
+============================================================ */
+.section { display: none; flex-direction: column; gap: 20px; }
+.section.active { display: flex; }
+
+/* ============================================================
+   STAT CARDS (top row)
+============================================================ */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+.stat-card {
+  background: rgba(13,13,30,0.7);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  position: relative; overflow: hidden;
+  transition: transform .2s, box-shadow .2s;
+}
+.stat-card::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(0,245,255,0.04), transparent);
+  pointer-events: none;
+}
+.stat-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 40px rgba(0,245,255,0.15);
+}
+.stat-card.purple { border-color: rgba(183,0,255,0.3); }
+.stat-card.purple::before { background: linear-gradient(135deg,rgba(183,0,255,0.06),transparent); }
+.stat-card.green { border-color: rgba(0,255,136,0.3); }
+.stat-card.green::before { background: linear-gradient(135deg,rgba(0,255,136,0.06),transparent); }
+.stat-card.pink { border-color: rgba(255,0,110,0.3); }
+.stat-card.pink::before { background: linear-gradient(135deg,rgba(255,0,110,0.06),transparent); }
+.stat-card .card-icon { font-size: 1.8rem; margin-bottom: 10px; display: block; }
+.stat-card .card-label {
+  font-family: var(--font-hud); font-size: .55rem;
+  letter-spacing: 3px; color: var(--text-dim); margin-bottom: 6px;
+}
+.stat-card .card-value {
+  font-family: var(--font-hud); font-size: clamp(1.1rem, 2.5vw, 1.6rem);
+  color: var(--cyan); text-shadow: var(--glow-cyan);
+}
+.stat-card.purple .card-value { color: var(--purple); text-shadow: var(--glow-purple); }
+.stat-card.green .card-value { color: var(--green); text-shadow: var(--glow-green); }
+.stat-card.pink .card-value { color: var(--pink); text-shadow: var(--glow-pink); }
+.stat-corner {
+  position: absolute; bottom: 8px; right: 8px;
+  font-family: var(--font-hud); font-size: .45rem;
+  color: var(--text-dim); letter-spacing: 2px; opacity: .5;
+}
+
+/* ============================================================
+   GLASS PANEL
+============================================================ */
+.glass-panel {
+  background: rgba(13,13,30,0.6);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+}
+.panel-header {
+  font-family: var(--font-hud); font-size: .7rem;
+  letter-spacing: 4px; color: var(--cyan);
+  text-shadow: var(--glow-cyan);
+  margin-bottom: 20px;
+  display: flex; align-items: center; gap: 10px;
+}
+.panel-header::after {
+  content: ''; flex: 1; height: 1px;
+  background: linear-gradient(90deg, var(--cyan), transparent);
+  opacity: .3;
+}
+
+/* ============================================================
+   FORM
+============================================================ */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+}
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group label {
+  font-family: var(--font-hud); font-size: .55rem;
+  letter-spacing: 2px; color: var(--text-dim);
+}
+.form-group input, .form-group select {
+  background: rgba(0,245,255,0.04);
+  border: 1px solid rgba(0,245,255,0.2);
+  border-radius: 6px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-family: var(--font-body); font-size: .85rem;
+  transition: border-color .2s, box-shadow .2s;
+  outline: none;
+  cursor: none;
+}
+.form-group input:focus, .form-group select:focus {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 2px rgba(0,245,255,0.12), var(--glow-cyan);
+}
+.form-group select option { background: #111122; }
+.btn-save {
+  grid-column: 1/-1;
+  padding: 18px;
+  background: linear-gradient(135deg, rgba(0,255,136,0.12), rgba(0,245,255,0.08));
+  border: 2px solid var(--green);
+  border-radius: 10px;
+  color: var(--green);
+  font-family: var(--font-hud);
+  font-size: .9rem;
+  letter-spacing: 5px;
+  cursor: none;
+  transition: all .25s;
+  box-shadow: var(--glow-green);
+  position: relative; overflow: hidden;
+}
+.btn-save::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, transparent, rgba(0,255,136,0.15));
+  opacity: 0; transition: opacity .25s;
+}
+.btn-save:hover { transform: translateY(-3px); box-shadow: 0 0 30px var(--green), 0 0 60px rgba(0,255,136,0.3); }
+.btn-save:hover::before { opacity: 1; }
+.btn-save:active { transform: scale(.97); }
+
+/* ============================================================
+   TABLE
+============================================================ */
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: collapse;
+  font-family: var(--font-body); font-size: .8rem;
+}
+thead tr {
+  background: rgba(0,245,255,0.06);
+  border-bottom: 1px solid var(--border);
+}
+thead th {
+  font-family: var(--font-hud); font-size: .55rem;
+  letter-spacing: 2px; color: var(--cyan);
+  text-shadow: var(--glow-cyan);
+  padding: 12px 10px; text-align: left;
+  white-space: nowrap;
+}
+tbody tr {
+  border-bottom: 1px solid rgba(0,245,255,0.06);
+  transition: background .2s;
+}
+tbody tr:hover { background: rgba(0,245,255,0.05); }
+tbody tr:nth-child(even) { background: rgba(0,0,30,0.25); }
+tbody tr:nth-child(even):hover { background: rgba(0,245,255,0.05); }
+tbody td { padding: 10px 10px; color: var(--text); vertical-align: middle; }
+.td-value { color: var(--green); font-family: var(--font-hud); font-size: .85rem; text-shadow: var(--glow-green); }
+.td-cat {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: rgba(0,245,255,0.1);
+  border: 1px solid rgba(0,245,255,0.25);
+  font-size: .7rem; color: var(--cyan);
+  white-space: nowrap;
+}
+.action-btn {
+  background: none; border: 1px solid;
+  border-radius: 5px; padding: 4px 8px;
+  cursor: none; font-size: .7rem;
+  font-family: var(--font-hud); letter-spacing: 1px;
+  transition: all .2s; margin: 0 2px;
+}
+.btn-edit { border-color: var(--cyan); color: var(--cyan); }
+.btn-edit:hover { background: rgba(0,245,255,0.15); box-shadow: var(--glow-cyan); }
+.btn-del { border-color: var(--pink); color: var(--pink); }
+.btn-del:hover { background: rgba(255,0,110,0.15); box-shadow: var(--glow-pink); }
+.btn-dup { border-color: var(--purple); color: var(--purple); }
+.btn-dup:hover { background: rgba(183,0,255,0.15); box-shadow: var(--glow-purple); }
+.empty-state {
+  text-align: center; padding: 60px 20px;
+  font-family: var(--font-hud); font-size: .65rem;
+  color: var(--text-dim); letter-spacing: 3px;
+}
+@keyframes rowIn {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.row-new { animation: rowIn .4s ease; }
+
+/* ============================================================
+   CHARTS GRID
+============================================================ */
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+}
+.chart-box {
+  background: rgba(13,13,30,0.6);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  border-radius: 12px; padding: 20px;
+  position: relative;
+}
+.chart-box canvas { max-height: 260px; }
+.chart-title {
+  font-family: var(--font-hud); font-size: .6rem;
+  letter-spacing: 3px; color: var(--text-dim);
+  margin-bottom: 14px; text-align: center;
+}
+
+/* ============================================================
+   FILTERS
+============================================================ */
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+}
+.filter-results-count {
+  font-family: var(--font-hud); font-size: .6rem;
+  letter-spacing: 2px; color: var(--text-dim);
+  margin: 12px 0;
+}
+
+/* ============================================================
+   EXPORT / BACKUP BUTTONS
+============================================================ */
+.btn-group { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn-neo {
+  padding: 12px 20px;
+  border-radius: 8px; border: 1px solid;
+  background: transparent;
+  font-family: var(--font-hud); font-size: .6rem;
+  letter-spacing: 3px; cursor: none;
+  transition: all .2s;
+}
+.btn-neo.cyan { border-color: var(--cyan); color: var(--cyan); }
+.btn-neo.cyan:hover { background: rgba(0,245,255,0.12); box-shadow: var(--glow-cyan); transform: translateY(-2px); }
+.btn-neo.purple { border-color: var(--purple); color: var(--purple); }
+.btn-neo.purple:hover { background: rgba(183,0,255,0.12); box-shadow: var(--glow-purple); transform: translateY(-2px); }
+.btn-neo.green { border-color: var(--green); color: var(--green); }
+.btn-neo.green:hover { background: rgba(0,255,136,0.12); box-shadow: var(--glow-green); transform: translateY(-2px); }
+.btn-neo.pink { border-color: var(--pink); color: var(--pink); }
+.btn-neo.pink:hover { background: rgba(255,0,110,0.12); box-shadow: var(--glow-pink); transform: translateY(-2px); }
+.btn-neo.orange { border-color: var(--orange); color: var(--orange); }
+.btn-neo.orange:hover { background: rgba(255,102,0,0.12); box-shadow: 0 0 10px var(--orange); transform: translateY(-2px); }
+
+/* ============================================================
+   MODAL
+============================================================ */
+#modal {
+  position: fixed; inset: 0; z-index: 500;
+  background: rgba(5,5,15,0.85);
+  backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none; transition: opacity .25s;
+}
+#modal.open { opacity: 1; pointer-events: all; }
+.modal-box {
+  background: rgba(13,13,30,0.97);
+  border: 1px solid var(--cyan);
+  border-radius: 14px; padding: 32px;
+  width: min(480px, 90vw);
+  box-shadow: var(--glow-cyan);
+  transform: scale(.95); transition: transform .25s;
+}
+#modal.open .modal-box { transform: scale(1); }
+.modal-title {
+  font-family: var(--font-hud); font-size: .8rem;
+  letter-spacing: 4px; color: var(--cyan);
+  text-shadow: var(--glow-cyan); margin-bottom: 20px;
+}
+.modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.modal-actions { display: flex; gap: 10px; margin-top: 20px; justify-content: flex-end; }
+
+/* ============================================================
+   TOAST NOTIFICATION
+============================================================ */
+#toast {
+  position: fixed; bottom: 80px; right: 24px;
+  background: rgba(13,13,30,0.95);
+  border: 1px solid var(--green);
+  border-radius: 10px; padding: 14px 20px;
+  font-family: var(--font-hud); font-size: .65rem;
+  color: var(--green); letter-spacing: 2px;
+  box-shadow: var(--glow-green);
+  z-index: 600;
+  transform: translateX(120%); transition: transform .35s cubic-bezier(.4,0,.2,1);
+}
+#toast.show { transform: translateX(0); }
+
+/* ============================================================
+   BOTTOM HUD BAR
+============================================================ */
+#hud-bar {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  height: 40px; z-index: 90;
+  background: rgba(5,5,15,0.9);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 24px 0 calc(var(--sidebar-w) + 24px);
+  gap: 24px;
+}
+.hud-level {
+  font-family: var(--font-hud); font-size: .55rem;
+  color: var(--cyan); letter-spacing: 3px;
+  text-shadow: var(--glow-cyan); white-space: nowrap;
+}
+.hud-progress { flex: 1; height: 4px; background: rgba(255,255,255,0.06); border-radius: 2px; overflow: hidden; }
+.hud-fill {
+  height: 100%; width: 68%;
+  background: linear-gradient(90deg, var(--purple), var(--cyan));
+  box-shadow: var(--glow-cyan);
+}
+.hud-text {
+  font-family: var(--font-hud); font-size: .5rem;
+  color: var(--text-dim); letter-spacing: 2px; white-space: nowrap;
+}
+
+/* ============================================================
+   SETTINGS
+============================================================ */
+.settings-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;
+}
+.setting-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid rgba(0,245,255,0.08);
+  font-size: .85rem;
+}
+.setting-label { color: var(--text-dim); font-family: var(--font-hud); font-size: .6rem; letter-spacing: 2px; }
+.toggle {
+  width: 40px; height: 20px;
+  background: rgba(0,245,255,0.1);
+  border: 1px solid var(--cyan); border-radius: 20px;
+  cursor: none; position: relative; transition: background .2s;
+}
+.toggle.on { background: rgba(0,245,255,0.3); }
+.toggle::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 14px; height: 14px;
+  background: var(--cyan); border-radius: 50%;
+  transition: left .2s; box-shadow: var(--glow-cyan);
+}
+.toggle.on::after { left: 22px; }
+.color-pick { display: flex; gap: 8px; }
+.color-swatch {
+  width: 24px; height: 24px; border-radius: 50%; cursor: none;
+  border: 2px solid transparent; transition: border-color .2s;
+}
+.color-swatch.active { border-color: white; }
+
+/* ============================================================
+   STATS EXTENDED
+============================================================ */
+.stats-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;
+}
+.stat-big {
+  background: rgba(13,13,30,0.6);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 10px; padding: 18px;
+}
+.stat-big-label {
+  font-family: var(--font-hud); font-size: .55rem;
+  letter-spacing: 2px; color: var(--text-dim); margin-bottom: 8px;
+}
+.stat-big-value {
+  font-family: var(--font-hud); font-size: 1.2rem;
+  color: var(--cyan); text-shadow: var(--glow-cyan);
+}
+.stat-big.g .stat-big-value { color: var(--green); text-shadow: var(--glow-green); }
+.stat-big.p .stat-big-value { color: var(--purple); text-shadow: var(--glow-purple); }
+.stat-big.pk .stat-big-value { color: var(--pink); text-shadow: var(--glow-pink); }
+
+/* ============================================================
+   SCROLLBAR
+============================================================ */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: rgba(0,0,0,.3); }
+::-webkit-scrollbar-thumb { background: rgba(0,245,255,.3); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--cyan); }
+
+/* ============================================================
+   CORNER DECORATIONS
+============================================================ */
+.corner-tl, .corner-br {
+  position: absolute; width: 12px; height: 12px; border-color: var(--cyan);
+}
+.corner-tl { top: 8px; left: 8px; border-top: 2px solid; border-left: 2px solid; }
+.corner-br { bottom: 8px; right: 8px; border-bottom: 2px solid; border-right: 2px solid; }
+
+/* ============================================================
+   MOBILE
+============================================================ */
+@media (max-width: 768px) {
+  :root { --sidebar-w: 60px; }
+  .nav-item span:not(.nav-icon) { display: none; }
+  .sidebar-logo h1, .sidebar-logo p { display: none; }
+  .sidebar-logo { padding: 16px 8px; }
+  #main { padding: 16px; }
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  .hud-bar { padding-left: calc(60px + 12px); }
+}
+</style>
+</head>
+<body>
+
+<!-- Custom Cursor -->
+<div id="cursor"></div>
+<div id="cursor-dot"></div>
+
+<!-- Background Canvas -->
+<canvas id="bgCanvas"></canvas>
+
+<!-- Scan Overlay -->
+<div id="scanOverlay">
+  <div class="scan-logo">💠 EXPENSEGAME</div>
+  <div class="scan-bar-wrap"><div class="scan-bar"></div></div>
+  <div class="scan-text">INITIALIZING FINANCIAL HUD...</div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Modal (edit) -->
+<div id="modal">
+  <div class="modal-box">
+    <div class="modal-title">✏ EDITAR GASTO</div>
+    <div class="modal-grid" id="editFormFields"></div>
+    <div class="modal-actions">
+      <button class="btn-neo pink" onclick="closeModal()">CANCELAR</button>
+      <button class="btn-neo cyan" onclick="saveEdit()">GUARDAR</button>
+    </div>
+  </div>
+</div>
+
+<!-- App -->
+<div id="app">
+  <!-- Sidebar -->
+  <nav id="sidebar">
+    <div class="sidebar-logo">
+      <h1>EXPENSEGAME</h1>
+      <p>FINANCIAL HUD v2.0</p>
+    </div>
+    <div class="sidebar-nav">
+      <div class="nav-item active" data-section="dashboard" onclick="showSection('dashboard',this)">
+        <span class="nav-icon">🏠</span><span>DASHBOARD</span>
+      </div>
+      <div class="nav-item" data-section="nuevo" onclick="showSection('nuevo',this)">
+        <span class="nav-icon">➕</span><span>NUEVO GASTO</span>
+      </div>
+      <div class="nav-item" data-section="gastos" onclick="showSection('gastos',this)">
+        <span class="nav-icon">📑</span><span>GASTOS</span>
+      </div>
+      <div class="nav-item" data-section="estadisticas" onclick="showSection('estadisticas',this)">
+        <span class="nav-icon">📈</span><span>ESTADÍSTICAS</span>
+      </div>
+      <div class="nav-item" data-section="graficas" onclick="showSection('graficas',this)">
+        <span class="nav-icon">📊</span><span>GRÁFICAS</span>
+      </div>
+      <div class="nav-item" data-section="filtros" onclick="showSection('filtros',this)">
+        <span class="nav-icon">🔍</span><span>FILTROS</span>
+      </div>
+      <div class="nav-item" data-section="exportar" onclick="showSection('exportar',this)">
+        <span class="nav-icon">📥</span><span>EXPORTAR</span>
+      </div>
+      <div class="nav-item" data-section="respaldo" onclick="showSection('respaldo',this)">
+        <span class="nav-icon">☁</span><span>RESPALDO</span>
+      </div>
+      <div class="nav-item" data-section="config" onclick="showSection('config',this)">
+        <span class="nav-icon">⚙</span><span>CONFIG</span>
+      </div>
+    </div>
+    <div class="sidebar-bottom">
+      <div class="xp-label">LVL 7 — MONEY MASTER</div>
+      <div class="xp-bar"><div class="xp-fill"></div></div>
+      <div class="xp-text">3,400 / 5,000 XP</div>
+    </div>
+  </nav>
+
+  <!-- Main -->
+  <main id="main">
+    <!-- Top bar -->
+    <div class="topbar">
+      <div class="topbar-title">💠 FINANCIAL COMMAND CENTER</div>
+      <div class="topbar-time" id="clock">--:--:--</div>
+    </div>
+
+    <!-- ====== DASHBOARD ====== -->
+    <div class="section active" id="sec-dashboard">
+      <div class="stat-grid">
+        <div class="stat-card">
+          <span class="corner-tl"></span>
+          <span class="card-icon">💰</span>
+          <div class="card-label">TOTAL HOY</div>
+          <div class="card-value" id="stat-hoy">$0</div>
+          <div class="stat-corner">DAILY</div>
+        </div>
+        <div class="stat-card purple">
+          <span class="corner-tl"></span>
+          <span class="card-icon">📅</span>
+          <div class="card-label">TOTAL MES</div>
+          <div class="card-value" id="stat-mes">$0</div>
+          <div class="stat-corner">MONTHLY</div>
+        </div>
+        <div class="stat-card green">
+          <span class="corner-tl"></span>
+          <span class="card-icon">📊</span>
+          <div class="card-label">REGISTROS</div>
+          <div class="card-value" id="stat-registros">0</div>
+          <div class="stat-corner">RECORDS</div>
+        </div>
+        <div class="stat-card pink">
+          <span class="corner-tl"></span>
+          <span class="card-icon">🎮</span>
+          <div class="card-label">ÚLTIMO GASTO</div>
+          <div class="card-value" id="stat-ultimo">—</div>
+          <div class="stat-corner">LAST</div>
+        </div>
+      </div>
+
+      <!-- Recent transactions preview -->
+      <div class="glass-panel">
+        <div class="panel-header">⚡ TRANSACCIONES RECIENTES</div>
+        <div class="table-wrap">
+          <table id="table-recent">
+            <thead><tr>
+              <th>FECHA</th><th>CATEGORÍA</th><th>PRODUCTO</th><th>VALOR</th>
+            </tr></thead>
+            <tbody id="tbody-recent"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== NUEVO GASTO ====== -->
+    <div class="section" id="sec-nuevo">
+      <div class="glass-panel" style="position:relative">
+        <span class="corner-tl"></span><span class="corner-br"></span>
+        <div class="panel-header">➕ REGISTRAR NUEVO GASTO</div>
+        <div class="form-grid" id="formGrid">
+          <div class="form-group">
+            <label>DÍA</label>
+            <input type="text" id="f-dia" placeholder="Lunes" readonly>
+          </div>
+          <div class="form-group">
+            <label>FECHA</label>
+            <input type="date" id="f-fecha">
+          </div>
+          <div class="form-group">
+            <label>MES</label>
+            <input type="text" id="f-mes" placeholder="Enero" readonly>
+          </div>
+          <div class="form-group">
+            <label>AÑO</label>
+            <input type="text" id="f-anio" placeholder="2025" readonly>
+          </div>
+          <div class="form-group">
+            <label>HORA</label>
+            <input type="text" id="f-hora" placeholder="auto" readonly>
+          </div>
+          <div class="form-group">
+            <label>CATEGORÍA</label>
+            <select id="f-cat">
+              <option value="">— Seleccionar —</option>
+              <option>🍔 Comida</option>
+              <option>🚗 Transporte</option>
+              <option>🏠 Hogar</option>
+              <option>🎮 Entretenimiento</option>
+              <option>👕 Ropa</option>
+              <option>💊 Salud</option>
+              <option>📚 Educación</option>
+              <option>💄 Personal</option>
+              <option>💻 Tecnología</option>
+              <option>📦 Otros</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>PRODUCTO</label>
+            <input type="text" id="f-producto" placeholder="Nombre del producto">
+          </div>
+          <div class="form-group">
+            <label>VALOR ($)</label>
+            <input type="number" id="f-valor" placeholder="0.00" min="0" step="0.01">
+          </div>
+          <button class="btn-save" onclick="guardarGasto()">⚡ GUARDAR GASTO</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== GASTOS ====== -->
+    <div class="section" id="sec-gastos">
+      <div class="glass-panel">
+        <div class="panel-header">📑 TODOS LOS GASTOS</div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>DÍA</th><th>FECHA</th><th>MES</th><th>AÑO</th>
+              <th>HORA</th><th>CATEGORÍA</th><th>PRODUCTO</th>
+              <th>VALOR</th><th>ACCIONES</th>
+            </tr></thead>
+            <tbody id="tbody-all"></tbody>
+          </table>
+          <div id="empty-all" class="empty-state" style="display:none">
+            ⚠ SIN REGISTROS — AGREGA TU PRIMER GASTO
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== ESTADÍSTICAS ====== -->
+    <div class="section" id="sec-estadisticas">
+      <div class="glass-panel">
+        <div class="panel-header">📈 ESTADÍSTICAS AVANZADAS</div>
+        <div class="stats-grid">
+          <div class="stat-big"><div class="stat-big-label">TOTAL HOY</div><div class="stat-big-value" id="es-hoy">$0</div></div>
+          <div class="stat-big g"><div class="stat-big-label">TOTAL SEMANA</div><div class="stat-big-value" id="es-sem">$0</div></div>
+          <div class="stat-big p"><div class="stat-big-label">TOTAL MES</div><div class="stat-big-value" id="es-mes">$0</div></div>
+          <div class="stat-big"><div class="stat-big-label">TOTAL AÑO</div><div class="stat-big-value" id="es-anio">$0</div></div>
+          <div class="stat-big g"><div class="stat-big-label">PROMEDIO DIARIO</div><div class="stat-big-value" id="es-prom">$0</div></div>
+          <div class="stat-big pk"><div class="stat-big-label">MAYOR GASTO</div><div class="stat-big-value" id="es-mayor">$0</div></div>
+          <div class="stat-big p"><div class="stat-big-label">PRODUCTO TOP</div><div class="stat-big-value" id="es-prod" style="font-size:.85rem">—</div></div>
+          <div class="stat-big"><div class="stat-big-label">CATEGORÍA FAV</div><div class="stat-big-value" id="es-catfav" style="font-size:.85rem">—</div></div>
+          <div class="stat-big g"><div class="stat-big-label">CANTIDAD</div><div class="stat-big-value" id="es-cant">0</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== GRÁFICAS ====== -->
+    <div class="section" id="sec-graficas">
+      <div class="charts-grid">
+        <div class="chart-box">
+          <div class="chart-title">GASTO POR CATEGORÍA</div>
+          <canvas id="chartPie"></canvas>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">GASTO POR DÍA (BARRAS)</div>
+          <canvas id="chartBar"></canvas>
+        </div>
+        <div class="chart-box" style="grid-column: 1/-1">
+          <div class="chart-title">TENDENCIA DE GASTOS (LÍNEA)</div>
+          <canvas id="chartLine"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== FILTROS ====== -->
+    <div class="section" id="sec-filtros">
+      <div class="glass-panel">
+        <div class="panel-header">🔍 FILTROS DE BÚSQUEDA</div>
+        <div class="filter-grid">
+          <div class="form-group"><label>DÍA</label><input type="text" id="fil-dia" placeholder="Lunes..."></div>
+          <div class="form-group"><label>MES</label><input type="text" id="fil-mes" placeholder="Enero..."></div>
+          <div class="form-group"><label>AÑO</label><input type="number" id="fil-anio" placeholder="2025"></div>
+          <div class="form-group"><label>CATEGORÍA</label>
+            <select id="fil-cat">
+              <option value="">Todas</option>
+              <option>🍔 Comida</option><option>🚗 Transporte</option><option>🏠 Hogar</option>
+              <option>🎮 Entretenimiento</option><option>👕 Ropa</option><option>💊 Salud</option>
+              <option>📚 Educación</option><option>💄 Personal</option><option>💻 Tecnología</option><option>📦 Otros</option>
+            </select>
+          </div>
+          <div class="form-group"><label>PRODUCTO</label><input type="text" id="fil-prod" placeholder="Buscar..."></div>
+          <div class="form-group"><label>PRECIO MÍN</label><input type="number" id="fil-min" placeholder="0"></div>
+          <div class="form-group"><label>PRECIO MÁX</label><input type="number" id="fil-max" placeholder="9999"></div>
+        </div>
+        <div style="margin-top:16px; display:flex; gap:10px;">
+          <button class="btn-neo cyan" onclick="aplicarFiltros()">⚡ FILTRAR</button>
+          <button class="btn-neo pink" onclick="resetFiltros()">✕ LIMPIAR</button>
+        </div>
+        <div class="filter-results-count" id="fil-count"></div>
+        <div class="table-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr>
+              <th>FECHA</th><th>CATEGORÍA</th><th>PRODUCTO</th><th>VALOR</th>
+            </tr></thead>
+            <tbody id="tbody-filter"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== EXPORTAR ====== -->
+    <div class="section" id="sec-exportar">
+      <div class="glass-panel">
+        <div class="panel-header">📥 EXPORTAR DATOS</div>
+        <p style="color:var(--text-dim); font-size:.85rem; margin-bottom:20px; line-height:1.6">
+          Exporta todos tus registros en el formato que necesites.
+        </p>
+        <div class="btn-group">
+          <button class="btn-neo green" onclick="exportExcel()">📊 EXCEL (.xlsx)</button>
+          <button class="btn-neo pink" onclick="exportPDF()">📄 PDF</button>
+          <button class="btn-neo cyan" onclick="exportCSV()">📋 CSV</button>
+          <button class="btn-neo purple" onclick="exportJSON()">🔣 JSON</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== RESPALDO ====== -->
+    <div class="section" id="sec-respaldo">
+      <div class="glass-panel">
+        <div class="panel-header">☁ RESPALDO & RESTAURACIÓN</div>
+        <p style="color:var(--text-dim); font-size:.85rem; margin-bottom:20px; line-height:1.6">
+          Crea una copia de seguridad de todos tus datos o restaura desde un archivo previo.
+        </p>
+        <div class="btn-group">
+          <button class="btn-neo cyan" onclick="crearRespaldo()">💾 CREAR RESPALDO</button>
+          <button class="btn-neo orange" onclick="document.getElementById('fileImport').click()">📂 IMPORTAR RESPALDO</button>
+          <input type="file" id="fileImport" accept=".json" style="display:none" onchange="importarRespaldo(event)">
+        </div>
+        <div id="backup-info" style="margin-top:20px; font-family:var(--font-hud); font-size:.6rem; color:var(--text-dim); letter-spacing:2px; line-height:2">
+          REGISTROS: <span id="bk-count" style="color:var(--cyan)">0</span><br>
+          ÚLTIMO RESPALDO: <span id="bk-last" style="color:var(--cyan)">NUNCA</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== CONFIG ====== -->
+    <div class="section" id="sec-config">
+      <div class="glass-panel">
+        <div class="panel-header">⚙ CONFIGURACIÓN</div>
+        <div style="display:flex; flex-direction:column;">
+          <div class="setting-row">
+            <span class="setting-label">ANIMACIONES</span>
+            <div class="toggle on" id="tog-anim" onclick="toggleSetting('tog-anim','animaciones')"></div>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">PARTÍCULAS DE FONDO</span>
+            <div class="toggle on" id="tog-part" onclick="toggleSetting('tog-part','particulas')"></div>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">EFECTO GLOW</span>
+            <div class="toggle on" id="tog-glow" onclick="toggleSetting('tog-glow','glow')"></div>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">COLOR PRINCIPAL</span>
+            <div class="color-pick">
+              <div class="color-swatch active" style="background:#00f5ff" onclick="setColor('#00f5ff','cyan')"></div>
+              <div class="color-swatch" style="background:#b700ff" onclick="setColor('#b700ff','purple')"></div>
+              <div class="color-swatch" style="background:#00ff88" onclick="setColor('#00ff88','green')"></div>
+              <div class="color-swatch" style="background:#ff006e" onclick="setColor('#ff006e','pink')"></div>
+              <div class="color-swatch" style="background:#ff6600" onclick="setColor('#ff6600','orange')"></div>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">BORRAR TODOS LOS DATOS</span>
+            <button class="btn-neo pink" onclick="borrarTodo()">⚠ REINICIAR</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- HUD Bottom Bar -->
+<div id="hud-bar">
+  <div class="hud-level">⚡ LVL 7</div>
+  <div class="hud-progress"><div class="hud-fill"></div></div>
+  <div class="hud-text">LEVEL UP YOUR MONEY — 3,400 / 5,000 XP</div>
+</div>
+
+<script>
+/* ============================================================
+   BACKGROUND CANVAS — Cyberpunk City
+============================================================ */
+(function() {
+  const canvas = document.getElementById('bgCanvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, particles = [], raindrops = [];
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+
+  function initParticles() {
+    particles = Array.from({length: 60}, () => ({
+      x: Math.random()*W, y: Math.random()*H,
+      r: Math.random()*1.5+0.3,
+      dx: (Math.random()-.5)*.3, dy: -Math.random()*.3-.1,
+      color: ['#00f5ff','#b700ff','#00ff88','#ff006e'][Math.floor(Math.random()*4)],
+      life: Math.random()
+    }));
+    raindrops = Array.from({length: 80}, () => ({
+      x: Math.random()*W, y: Math.random()*H,
+      len: Math.random()*15+8,
+      speed: Math.random()*3+2,
+      alpha: Math.random()*.15+.03
+    }));
+  }
+
+  function drawCity() {
+    // Sky gradient
+    const sky = ctx.createLinearGradient(0,0,0,H*.7);
+    sky.addColorStop(0,'#050508');
+    sky.addColorStop(1,'#0a0015');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0,0,W,H);
+
+    // Distant glow horizon
+    const glow = ctx.createRadialGradient(W*.5,H*.65,0,W*.5,H*.65,W*.6);
+    glow.addColorStop(0,'rgba(183,0,255,0.06)');
+    glow.addColorStop(.5,'rgba(0,245,255,0.03)');
+    glow.addColorStop(1,'transparent');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0,0,W,H);
+
+    // Buildings
+    const buildings = [
+      [0.02,0.85,0.06,0.3],[0.07,0.75,0.04,0.35],[0.10,0.82,0.05,0.28],
+      [0.13,0.65,0.07,0.4],[0.18,0.78,0.04,0.32],[0.21,0.7,0.06,0.38],
+      [0.26,0.6,0.08,0.45],[0.32,0.72,0.05,0.33],[0.36,0.55,0.09,0.5],
+      [0.43,0.68,0.06,0.37],[0.47,0.58,0.07,0.47],[0.52,0.62,0.05,0.43],
+      [0.56,0.5,0.1,0.55],[0.64,0.7,0.06,0.35],[0.68,0.6,0.07,0.45],
+      [0.73,0.75,0.05,0.3],[0.77,0.65,0.08,0.4],[0.83,0.72,0.05,0.33],
+      [0.87,0.58,0.07,0.47],[0.92,0.8,0.06,0.25],[0.96,0.7,0.04,0.35]
+    ];
+
+    buildings.forEach(([xr,yr,wr,hr]) => {
+      const x = xr*W, y = yr*H, w = wr*W, h = hr*H;
+      const g = ctx.createLinearGradient(x,y,x+w,y+h);
+      g.addColorStop(0,'rgba(15,15,35,0.9)');
+      g.addColorStop(1,'rgba(8,8,22,0.95)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, w, H-y);
+
+      // Windows
+      const cols = Math.floor(w/8), rows = Math.floor(h/12);
+      for(let c=0;c<cols;c++) for(let r=0;r<rows;r++) {
+        if(Math.random()<0.35) {
+          const colors = ['rgba(0,245,255,0.6)','rgba(183,0,255,0.5)','rgba(0,255,136,0.4)','rgba(255,210,0,0.5)'];
+          ctx.fillStyle = colors[Math.floor(Math.random()*colors.length)];
+          ctx.fillRect(x+c*8+1, y+r*12+2, 5, 7);
+        }
+      }
+
+      // Neon signs (some buildings)
+      if(Math.random()<0.3) {
+        ctx.save();
+        ctx.shadowColor = ['#00f5ff','#b700ff','#ff006e'][Math.floor(Math.random()*3)];
+        ctx.shadowBlur = 8;
+        ctx.strokeStyle = ctx.shadowColor;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x+2, y+8, w-4, 3);
+        ctx.restore();
+      }
+    });
+
+    // Ground neon reflection
+    const ref = ctx.createLinearGradient(0,H*.85,0,H);
+    ref.addColorStop(0,'rgba(0,245,255,0.03)');
+    ref.addColorStop(1,'rgba(183,0,255,0.06)');
+    ctx.fillStyle = ref;
+    ctx.fillRect(0,H*.85,W,H*.15);
+  }
+
+  let mouseX=0, mouseY=0;
+  document.addEventListener('mousemove', e => { mouseX=e.clientX; mouseY=e.clientY; });
+
+  function drawMouseLight() {
+    const g = ctx.createRadialGradient(mouseX,mouseY,0,mouseX,mouseY,200);
+    g.addColorStop(0,'rgba(0,245,255,0.04)');
+    g.addColorStop(1,'transparent');
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  function updateDraw() {
+    drawCity();
+    drawMouseLight();
+
+    // Rain
+    ctx.save();
+    raindrops.forEach(d => {
+      ctx.strokeStyle = `rgba(150,200,255,${d.alpha})`;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x-1, d.y+d.len);
+      ctx.stroke();
+      d.y += d.speed;
+      if(d.y > H) { d.y = -d.len; d.x = Math.random()*W; }
+    });
+    ctx.restore();
+
+    // Particles
+    particles.forEach(p => {
+      ctx.save();
+      ctx.globalAlpha = 0.6 + Math.sin(p.life*Math.PI*2)*0.3;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 6;
+      ctx.fill();
+      ctx.restore();
+      p.x += p.dx; p.y += p.dy; p.life += 0.003;
+      if(p.y < 0) { p.y = H; p.x = Math.random()*W; }
+    });
+
+    requestAnimationFrame(updateDraw);
+  }
+
+  window.addEventListener('resize', () => { resize(); });
+  resize();
+  initParticles();
+  updateDraw();
+})();
+
+/* ============================================================
+   CURSOR
+============================================================ */
+const cur = document.getElementById('cursor');
+const curDot = document.getElementById('cursor-dot');
+document.addEventListener('mousemove', e => {
+  cur.style.left = e.clientX + 'px';
+  cur.style.top = e.clientY + 'px';
+  curDot.style.left = e.clientX + 'px';
+  curDot.style.top = e.clientY + 'px';
+});
+
+/* ============================================================
+   CLOCK
+============================================================ */
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleTimeString('es-CO', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+/* ============================================================
+   SCAN OVERLAY
+============================================================ */
+setTimeout(() => {
+  document.getElementById('scanOverlay').classList.add('hidden');
+}, 2500);
+
+/* ============================================================
+   DATA STORE (LocalStorage)
+============================================================ */
+let gastos = JSON.parse(localStorage.getItem('eg_gastos') || '[]');
+
+function save() {
+  localStorage.setItem('eg_gastos', JSON.stringify(gastos));
+}
+
+/* ============================================================
+   NAVIGATION
+============================================================ */
+function showSection(id, el) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('sec-' + id).classList.add('active');
+  if(el) el.classList.add('active');
+
+  // Refresh data for section
+  if(id==='dashboard') renderDashboard();
+  if(id==='gastos') renderAll();
+  if(id==='estadisticas') renderStats();
+  if(id==='graficas') renderCharts();
+  if(id==='respaldo') renderBackupInfo();
+}
+
+/* ============================================================
+   AUTO-FILL FORM DATE
+============================================================ */
+const DIAS = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+
+function fillFormDate(dateStr) {
+  const d = dateStr ? new Date(dateStr + 'T00:00:00') : new Date();
+  document.getElementById('f-dia').value = DIAS[d.getDay()];
+  document.getElementById('f-mes').value = MESES[d.getMonth()];
+  document.getElementById('f-anio').value = d.getFullYear();
+}
+
+document.getElementById('f-fecha').addEventListener('change', e => fillFormDate(e.target.value));
+
+// Init form
+(function() {
+  const now = new Date();
+  const yy = now.getFullYear(), mm = String(now.getMonth()+1).padStart(2,'0'), dd = String(now.getDate()).padStart(2,'0');
+  document.getElementById('f-fecha').value = `${yy}-${mm}-${dd}`;
+  fillFormDate(`${yy}-${mm}-${dd}`);
+  setInterval(() => {
+    const t = new Date();
+    document.getElementById('f-hora').value =
+      `${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
+  }, 1000);
+})();
+
+/* ============================================================
+   GUARDAR GASTO
+============================================================ */
+function guardarGasto() {
+  const fecha = document.getElementById('f-fecha').value;
+  const cat = document.getElementById('f-cat').value;
+  const producto = document.getElementById('f-producto').value.trim();
+  const valor = parseFloat(document.getElementById('f-valor').value);
+
+  if(!fecha || !cat || !producto || isNaN(valor) || valor<=0) {
+    toast('⚠ COMPLETA TODOS LOS CAMPOS', 'pink');
+    return;
+  }
+
+  const now = new Date();
+  const gasto = {
+    id: Date.now(),
+    dia: document.getElementById('f-dia').value,
+    fecha,
+    mes: document.getElementById('f-mes').value,
+    anio: document.getElementById('f-anio').value,
+    hora: `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`,
+    cat, producto, valor
+  };
+
+  gastos.unshift(gasto);
+  save();
+  updateXP(50);
+  toast('✅ GASTO GUARDADO — +50 XP', 'green');
+  renderDashboard();
+  // Reset form values
+  document.getElementById('f-producto').value = '';
+  document.getElementById('f-valor').value = '';
+  document.getElementById('f-cat').value = '';
+}
+
+/* ============================================================
+   TOAST
+============================================================ */
+let toastTimer;
+function toast(msg, color='green') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = `var(--${color})`;
+  el.style.color = `var(--${color})`;
+  el.style.boxShadow = `var(--glow-${color})`;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+/* ============================================================
+   RENDER DASHBOARD
+============================================================ */
+function fmt(n) { return '$' + Number(n).toLocaleString('es-CO', {minimumFractionDigits:0, maximumFractionDigits:0}); }
+
+function renderDashboard() {
+  const today = new Date().toISOString().split('T')[0];
+  const nowM = new Date().getMonth(), nowY = new Date().getFullYear();
+
+  const hoy = gastos.filter(g => g.fecha === today).reduce((a,b)=>a+b.valor, 0);
+  const mes = gastos.filter(g => {
+    const d = new Date(g.fecha + 'T00:00:00');
+    return d.getMonth()===nowM && d.getFullYear()===nowY;
+  }).reduce((a,b)=>a+b.valor, 0);
+
+  document.getElementById('stat-hoy').textContent = fmt(hoy);
+  document.getElementById('stat-mes').textContent = fmt(mes);
+  document.getElementById('stat-registros').textContent = gastos.length;
+  document.getElementById('stat-ultimo').textContent = gastos.length ? fmt(gastos[0].valor) : '—';
+
+  // Recent table
+  const tbody = document.getElementById('tbody-recent');
+  tbody.innerHTML = '';
+  gastos.slice(0,8).forEach(g => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${g.fecha}</td><td><span class="td-cat">${g.cat}</span></td><td>${g.producto}</td><td class="td-value">${fmt(g.valor)}</td>`;
+    tbody.appendChild(tr);
+  });
+  if(!gastos.length) tbody.innerHTML = '<tr><td colspan="4" class="empty-state">SIN REGISTROS AÚN</td></tr>';
+}
+
+/* ============================================================
+   RENDER ALL
+============================================================ */
+function renderAll() {
+  const tbody = document.getElementById('tbody-all');
+  const empty = document.getElementById('empty-all');
+  tbody.innerHTML = '';
+  if(!gastos.length) { empty.style.display='block'; return; }
+  empty.style.display='none';
+  gastos.forEach(g => {
+    const tr = document.createElement('tr');
+    tr.className = 'row-new';
+    tr.innerHTML = `
+      <td>${g.dia}</td><td>${g.fecha}</td><td>${g.mes}</td><td>${g.anio}</td>
+      <td>${g.hora}</td><td><span class="td-cat">${g.cat}</span></td>
+      <td>${g.producto}</td><td class="td-value">${fmt(g.valor)}</td>
+      <td>
+        <button class="action-btn btn-edit" onclick="openEdit(${g.id})">✏</button>
+        <button class="action-btn btn-del" onclick="eliminar(${g.id})">✕</button>
+        <button class="action-btn btn-dup" onclick="duplicar(${g.id})">⧉</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ============================================================
+   EDIT
+============================================================ */
+let editId = null;
+function openEdit(id) {
+  editId = id;
+  const g = gastos.find(x=>x.id===id);
+  if(!g) return;
+  const fields = document.getElementById('editFormFields');
+  fields.innerHTML = `
+    <div class="form-group"><label>FECHA</label><input type="date" id="e-fecha" value="${g.fecha}"></div>
+    <div class="form-group"><label>CATEGORÍA</label>
+      <select id="e-cat">
+        ${['🍔 Comida','🚗 Transporte','🏠 Hogar','🎮 Entretenimiento','👕 Ropa','💊 Salud','📚 Educación','💄 Personal','💻 Tecnología','📦 Otros']
+          .map(c=>`<option${c===g.cat?' selected':''}>${c}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-group"><label>PRODUCTO</label><input type="text" id="e-prod" value="${g.producto}"></div>
+    <div class="form-group"><label>VALOR</label><input type="number" id="e-valor" value="${g.valor}" step="0.01"></div>
+  `;
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+function saveEdit() {
+  const g = gastos.find(x=>x.id===editId);
+  if(!g) return;
+  const fecha = document.getElementById('e-fecha').value;
+  const d = new Date(fecha + 'T00:00:00');
+  g.fecha = fecha;
+  g.dia = DIAS[d.getDay()];
+  g.mes = MESES[d.getMonth()];
+  g.anio = String(d.getFullYear());
+  g.cat = document.getElementById('e-cat').value;
+  g.producto = document.getElementById('e-prod').value;
+  g.valor = parseFloat(document.getElementById('e-valor').value) || g.valor;
+  save();
+  closeModal();
+  renderAll();
+  renderDashboard();
+  toast('✅ REGISTRO ACTUALIZADO', 'cyan');
+}
+
+function eliminar(id) {
+  if(!confirm('¿Eliminar este gasto?')) return;
+  gastos = gastos.filter(g=>g.id!==id);
+  save();
+  renderAll();
+  renderDashboard();
+  toast('🗑 REGISTRO ELIMINADO', 'pink');
+}
+
+function duplicar(id) {
+  const g = gastos.find(x=>x.id===id);
+  if(!g) return;
+  const copy = {...g, id: Date.now()};
+  gastos.unshift(copy);
+  save();
+  renderAll();
+  toast('⧉ REGISTRO DUPLICADO', 'purple');
+}
+
+/* ============================================================
+   STATS
+============================================================ */
+function renderStats() {
+  const now = new Date();
+  const today = now.toISOString().split('T')[0];
+  const startWeek = new Date(now); startWeek.setDate(now.getDate()-6);
+
+  const hoy = gastos.filter(g=>g.fecha===today).reduce((a,b)=>a+b.valor,0);
+  const sem = gastos.filter(g=>new Date(g.fecha+'T00:00:00')>=startWeek).reduce((a,b)=>a+b.valor,0);
+  const mes = gastos.filter(g=>{ const d=new Date(g.fecha+'T00:00:00'); return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear(); }).reduce((a,b)=>a+b.valor,0);
+  const anio = gastos.filter(g=>new Date(g.fecha+'T00:00:00').getFullYear()===now.getFullYear()).reduce((a,b)=>a+b.valor,0);
+  const mayor = gastos.length ? Math.max(...gastos.map(g=>g.valor)) : 0;
+
+  // Promedio diario
+  const days = gastos.length ? [...new Set(gastos.map(g=>g.fecha))].length : 1;
+  const total = gastos.reduce((a,b)=>a+b.valor,0);
+  const prom = gastos.length ? total/days : 0;
+
+  // Producto más comprado
+  const prods = {};
+  gastos.forEach(g=>prods[g.producto]=(prods[g.producto]||0)+1);
+  const topProd = Object.entries(prods).sort((a,b)=>b[1]-a[1])[0];
+
+  // Categoría favorita
+  const cats = {};
+  gastos.forEach(g=>cats[g.cat]=(cats[g.cat]||0)+1);
+  const topCat = Object.entries(cats).sort((a,b)=>b[1]-a[1])[0];
+
+  document.getElementById('es-hoy').textContent = fmt(hoy);
+  document.getElementById('es-sem').textContent = fmt(sem);
+  document.getElementById('es-mes').textContent = fmt(mes);
+  document.getElementById('es-anio').textContent = fmt(anio);
+  document.getElementById('es-prom').textContent = fmt(prom);
+  document.getElementById('es-mayor').textContent = fmt(mayor);
+  document.getElementById('es-prod').textContent = topProd ? topProd[0] : '—';
+  document.getElementById('es-catfav').textContent = topCat ? topCat[0] : '—';
+  document.getElementById('es-cant').textContent = gastos.length;
+}
+
+/* ============================================================
+   CHARTS
+============================================================ */
+let chartPie, chartBar, chartLine;
+const NEO_COLORS = ['#00f5ff','#b700ff','#00ff88','#ff006e','#ff6600','#ffcc00','#0066ff','#ff00cc'];
+
+function renderCharts() {
+  // By category
+  const catTotals = {};
+  gastos.forEach(g => catTotals[g.cat] = (catTotals[g.cat]||0) + g.valor);
+  const catLabels = Object.keys(catTotals);
+  const catVals = Object.values(catTotals);
+
+  if(chartPie) chartPie.destroy();
+  chartPie = new Chart(document.getElementById('chartPie'), {
+    type: 'doughnut',
+    data: {
+      labels: catLabels,
+      datasets: [{ data: catVals, backgroundColor: NEO_COLORS, borderColor: '#050505', borderWidth: 3 }]
+    },
+    options: {
+      plugins: { legend: { labels: { color: '#e0e8ff', font: { family: 'Orbitron', size: 10 } } } }
+    }
+  });
+
+  // By day (last 7)
+  const days7 = [];
+  for(let i=6;i>=0;i--) {
+    const d = new Date(); d.setDate(d.getDate()-i);
+    days7.push(d.toISOString().split('T')[0]);
+  }
+  const dayVals = days7.map(d => gastos.filter(g=>g.fecha===d).reduce((a,b)=>a+b.valor,0));
+
+  if(chartBar) chartBar.destroy();
+  chartBar = new Chart(document.getElementById('chartBar'), {
+    type: 'bar',
+    data: {
+      labels: days7.map(d=>d.slice(5)),
+      datasets: [{ label: 'Gasto', data: dayVals, backgroundColor: 'rgba(0,245,255,0.3)', borderColor: '#00f5ff', borderWidth: 2 }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color:'#7080a0', font:{family:'Orbitron',size:9} }, grid: { color:'rgba(0,245,255,0.05)' } },
+        y: { ticks: { color:'#7080a0', font:{family:'Orbitron',size:9} }, grid: { color:'rgba(0,245,255,0.05)' } }
+      }
+    }
+  });
+
+  // Line (last 14 days)
+  const days14 = [];
+  for(let i=13;i>=0;i--) {
+    const d = new Date(); d.setDate(d.getDate()-i);
+    days14.push(d.toISOString().split('T')[0]);
+  }
+  const lineVals = days14.map(d => gastos.filter(g=>g.fecha===d).reduce((a,b)=>a+b.valor,0));
+
+  if(chartLine) chartLine.destroy();
+  chartLine = new Chart(document.getElementById('chartLine'), {
+    type: 'line',
+    data: {
+      labels: days14.map(d=>d.slice(5)),
+      datasets: [{
+        label: 'Tendencia', data: lineVals,
+        borderColor: '#b700ff', backgroundColor: 'rgba(183,0,255,0.1)',
+        pointBackgroundColor: '#00f5ff', pointBorderColor: '#b700ff',
+        fill: true, tension: 0.4, borderWidth: 2
+      }]
+    },
+    options: {
+      plugins: { legend: { labels: { color:'#e0e8ff', font:{family:'Orbitron',size:10} } } },
+      scales: {
+        x: { ticks:{color:'#7080a0',font:{family:'Orbitron',size:9}}, grid:{color:'rgba(0,245,255,0.05)'} },
+        y: { ticks:{color:'#7080a0',font:{family:'Orbitron',size:9}}, grid:{color:'rgba(0,245,255,0.05)'} }
+      }
+    }
+  });
+}
+
+/* ============================================================
+   FILTERS
+============================================================ */
+function aplicarFiltros() {
+  const dia = document.getElementById('fil-dia').value.toLowerCase();
+  const mes = document.getElementById('fil-mes').value.toLowerCase();
+  const anio = document.getElementById('fil-anio').value;
+  const cat = document.getElementById('fil-cat').value;
+  const prod = document.getElementById('fil-prod').value.toLowerCase();
+  const min = parseFloat(document.getElementById('fil-min').value) || 0;
+  const max = parseFloat(document.getElementById('fil-max').value) || Infinity;
+
+  const filtered = gastos.filter(g =>
+    (!dia || g.dia.toLowerCase().includes(dia)) &&
+    (!mes || g.mes.toLowerCase().includes(mes)) &&
+    (!anio || g.anio === anio) &&
+    (!cat || g.cat === cat) &&
+    (!prod || g.producto.toLowerCase().includes(prod)) &&
+    g.valor >= min && g.valor <= max
+  );
+
+  document.getElementById('fil-count').textContent = `RESULTADOS: ${filtered.length} REGISTROS`;
+  const tbody = document.getElementById('tbody-filter');
+  tbody.innerHTML = '';
+  filtered.forEach(g => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${g.fecha}</td><td><span class="td-cat">${g.cat}</span></td><td>${g.producto}</td><td class="td-value">${fmt(g.valor)}</td>`;
+    tbody.appendChild(tr);
+  });
+  if(!filtered.length) tbody.innerHTML = '<tr><td colspan="4" class="empty-state">SIN RESULTADOS</td></tr>';
+}
+
+function resetFiltros() {
+  ['fil-dia','fil-mes','fil-anio','fil-prod','fil-min','fil-max'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('fil-cat').value='';
+  document.getElementById('fil-count').textContent='';
+  document.getElementById('tbody-filter').innerHTML='';
+}
+
+/* ============================================================
+   EXPORT
+============================================================ */
+function exportExcel() {
+  if(!gastos.length) { toast('⚠ SIN DATOS', 'pink'); return; }
+  const ws = XLSX.utils.json_to_sheet(gastos.map(g=>({
+    Día:g.dia, Fecha:g.fecha, Mes:g.mes, Año:g.anio,
+    Hora:g.hora, Categoría:g.cat, Producto:g.producto, Valor:g.valor
+  })));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Gastos');
+  XLSX.writeFile(wb, 'ExpenseGame_Gastos.xlsx');
+  toast('📊 EXCEL EXPORTADO', 'green');
+}
+
+function exportCSV() {
+  if(!gastos.length) { toast('⚠ SIN DATOS', 'pink'); return; }
+  const header = 'Día,Fecha,Mes,Año,Hora,Categoría,Producto,Valor\n';
+  const rows = gastos.map(g=>`${g.dia},${g.fecha},${g.mes},${g.anio},${g.hora},"${g.cat}","${g.producto}",${g.valor}`).join('\n');
+  const blob = new Blob([header+rows], {type:'text/csv'});
+  const a = document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='ExpenseGame.csv'; a.click();
+  toast('📋 CSV EXPORTADO', 'cyan');
+}
+
+function exportJSON() {
+  if(!gastos.length) { toast('⚠ SIN DATOS', 'pink'); return; }
+  const blob = new Blob([JSON.stringify(gastos,null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='ExpenseGame.json'; a.click();
+  toast('🔣 JSON EXPORTADO', 'purple');
+}
+
+function exportPDF() {
+  if(!gastos.length) { toast('⚠ SIN DATOS', 'pink'); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  doc.setFillColor(5,5,5);
+  doc.rect(0,0,210,297,'F');
+  doc.setTextColor(0,245,255);
+  doc.setFontSize(18);
+  doc.text('EXPENSEGAME — REPORTE', 14, 20);
+  doc.setFontSize(10);
+  doc.setTextColor(150,160,200);
+  doc.text(`Generado: ${new Date().toLocaleString('es-CO')}`, 14, 28);
+  doc.setTextColor(200,210,255);
+  let y = 40;
+  gastos.slice(0,40).forEach((g,i) => {
+    if(y > 270) { doc.addPage(); y=20; }
+    doc.setFontSize(9);
+    doc.text(`${i+1}. ${g.fecha} | ${g.cat} | ${g.producto} | $${g.valor}`, 14, y);
+    y += 7;
+  });
+  doc.save('ExpenseGame.pdf');
+  toast('📄 PDF EXPORTADO', 'pink');
+}
+
+/* ============================================================
+   BACKUP
+============================================================ */
+function crearRespaldo() {
+  const data = { gastos, fecha: new Date().toISOString(), version: '2.0' };
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=`ExpenseGame_Backup_${Date.now()}.json`; a.click();
+  localStorage.setItem('eg_lastBackup', new Date().toLocaleString('es-CO'));
+  toast('💾 RESPALDO CREADO', 'cyan');
+  renderBackupInfo();
+}
+
+function importarRespaldo(e) {
+  const file = e.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if(data.gastos) {
+        gastos = data.gastos; save();
+        toast('✅ RESPALDO IMPORTADO', 'green');
+        renderDashboard(); renderBackupInfo();
+      } else throw new Error();
+    } catch { toast('⚠ ARCHIVO INVÁLIDO', 'pink'); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+function renderBackupInfo() {
+  document.getElementById('bk-count').textContent = gastos.length;
+  document.getElementById('bk-last').textContent = localStorage.getItem('eg_lastBackup') || 'NUNCA';
+}
+
+/* ============================================================
+   SETTINGS
+============================================================ */
+function toggleSetting(id, key) {
+  const el = document.getElementById(id);
+  el.classList.toggle('on');
+  toast(`${key.toUpperCase()}: ${el.classList.contains('on') ? 'ON' : 'OFF'}`, 'cyan');
+}
+
+function setColor(hex, name) {
+  document.querySelectorAll('.color-swatch').forEach(s=>s.classList.remove('active'));
+  event.target.classList.add('active');
+  document.documentElement.style.setProperty('--cyan', hex);
+  toast(`COLOR: ${name.toUpperCase()}`, 'cyan');
+}
+
+function borrarTodo() {
+  if(confirm('⚠ ¿BORRAR TODOS LOS DATOS? Esta acción no se puede deshacer.')) {
+    gastos = []; save();
+    renderDashboard(); renderAll();
+    toast('🗑 DATOS BORRADOS', 'pink');
+  }
+}
+
+/* ============================================================
+   XP SYSTEM
+============================================================ */
+let xp = parseInt(localStorage.getItem('eg_xp') || '3400');
+function updateXP(amount) {
+  xp += amount;
+  localStorage.setItem('eg_xp', xp);
+  document.querySelector('.xp-text').textContent = `${xp.toLocaleString()} / 5,000 XP`;
+  document.querySelector('.hud-text').textContent = `LEVEL UP YOUR MONEY — ${xp.toLocaleString()} / 5,000 XP`;
+  const pct = Math.min(xp/5000*100, 100);
+  document.querySelector('.xp-fill').style.width = pct + '%';
+  document.querySelector('.hud-fill').style.width = pct + '%';
+}
+
+/* ============================================================
+   INIT
+============================================================ */
+renderDashboard();
+</script>
+</body>
+</html>
